@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>暗光增强软件系统</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">中山大学深圳 · 影像智能处理</p>
+          <h1>暗光增强软件系统</h1>
+        </div>
+        <div class="topbar-actions">
+          <div class="status-pill"><span></span>模型服务在线</div>
+          <button class="icon-button" title="保存结果" data-action="save" data-role="save">💾</button>
+          <button class="icon-button" title="导出报告" data-action="export" data-role="export">⇩</button>
+          <select id="roleSelect" aria-label="权限角色">
+            <option>管理员</option>
+            <option>算法工程师</option>
+            <option>演示访客</option>
+          </select>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="sidebar">
+          <section class="panel">
+            <div class="panel-head">
+              <h2>任务管理</h2>
+              <button class="small-button" id="newTaskButton" data-role="admin">新建</button>
+            </div>
+            <div class="task-list" id="taskList"></div>
+          </section>
+
+          <section class="panel compact">
+            <div class="panel-head">
+              <h2>场景模式</h2>
+            </div>
+            <div class="mode-grid" id="modeGrid">
+              <button class="mode active" data-mode="低照度" data-role="operate">低照度</button>
+              <button class="mode" data-mode="恶劣气候" data-role="operate">恶劣气候</button>
+              <button class="mode" data-mode="模糊低分辨" data-role="operate">模糊低分辨</button>
+              <button class="mode" data-mode="透波辅助" data-role="operate">透波辅助</button>
+            </div>
+          </section>
+        </aside>
+
+        <section class="main-stage">
+          <div class="stage-toolbar">
+            <div>
+              <h2 id="activeTaskTitle">夜间园区道路监控</h2>
+              <p id="activeTaskMeta">低照度 · 待增强 · <a id="sourceLink" href="#" target="_blank" rel="noreferrer">测试图来源</a></p>
+            </div>
+            <div class="toolbar-buttons">
+              <label class="tool-button file-tool" title="接入本地影像" data-role="operate">
+                ＋
+                <input id="fileInput" type="file" accept="image/*" />
+              </label>
+              <button class="tool-button" title="运行增强" id="runButton" data-role="operate">▶</button>
+              <button class="tool-button" title="结果对比" data-action="compare">◐</button>
+              <button class="tool-button" title="融合结果" data-action="fuse" data-role="operate">◎</button>
+            </div>
+          </div>
+
+          <div class="compare-grid">
+            <article class="viewer">
+              <div class="viewer-head">
+                <span>原始影像</span>
+                <strong id="sourceQuality">SNR 12.8 dB</strong>
+              </div>
+              <canvas id="sourceCanvas" width="720" height="420"></canvas>
+            </article>
+            <article class="viewer">
+              <div class="viewer-head">
+                <span>增强结果</span>
+                <strong id="resultQuality">PSNR 31.4 dB</strong>
+              </div>
+              <canvas id="resultCanvas" width="720" height="420"></canvas>
+            </article>
+          </div>
+
+          <div class="result-strip" id="sampleStrip">
+            <button class="source-card active" data-sample="0">
+              <span>样例 1</span>
+              <strong>夜间街景</strong>
+            </button>
+            <button class="source-card" data-sample="1">
+              <span>样例 2</span>
+              <strong>城市暗光</strong>
+            </button>
+            <button class="source-card" data-sample="2">
+              <span>样例 3</span>
+              <strong>低光夜景</strong>
+            </button>
+            <div class="algorithm-note" id="algorithmNote">
+              <span>多源融合</span>
+              <strong>暗光增强 / 天气修正 / 细节锐化</strong>
+            </div>
+          </div>
+        </section>
+
+        <aside class="rightbar">
+          <section class="panel">
+            <div class="panel-head">
+              <h2>参数配置</h2>
+              <span id="presetName">低照度预设</span>
+            </div>
+            <div class="control-stack">
+              <label>
+                <span>增强强度</span>
+                <input type="range" min="0" max="100" value="68" data-param="brightness" data-role="operate" />
+              </label>
+              <label>
+                <span>噪声抑制</span>
+                <input type="range" min="0" max="100" value="54" data-param="denoise" data-role="operate" />
+              </label>
+              <label>
+                <span>细节锐化</span>
+                <input type="range" min="0" max="100" value="46" data-param="sharpness" data-role="operate" />
+              </label>
+              <label>
+                <span>融合权重</span>
+                <input type="range" min="0" max="100" value="62" data-param="fusion" data-role="operate" />
+              </label>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h2>系统状态</h2>
+              <span id="latency">28 ms</span>
+            </div>
+            <div class="metric-grid">
+              <div><span>吞吐</span><strong>24 fps</strong></div>
+              <div><span>队列</span><strong id="queueCount">3</strong></div>
+              <div><span>显存</span><strong>4.8 GB</strong></div>
+              <div><span>异常</span><strong id="errorCount">0</strong></div>
+            </div>
+          </section>
+
+          <section class="panel log-panel">
+            <div class="panel-head">
+              <h2>日志记录</h2>
+              <button class="small-button" id="clearLogButton" data-role="admin">清空</button>
+            </div>
+            <div class="logs" id="logs"></div>
+          </section>
+        </aside>
+      </main>
+    </div>
+    <script src="./app.js"></script>
+  </body>
+</html>
