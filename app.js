@@ -51,6 +51,7 @@ let lastRunReport = null;
 let currentSource = samples[0];
 let imageReady = false;
 let currentRole = "管理员";
+const activeErrors = new Map();
 
 const taskList = document.querySelector("#taskList");
 const logs = document.querySelector("#logs");
@@ -64,8 +65,10 @@ const queueCount = document.querySelector("#queueCount");
 const resultQuality = document.querySelector("#resultQuality");
 const sourceQuality = document.querySelector("#sourceQuality");
 const runButton = document.querySelector("#runButton");
-const algorithmNote = document.querySelector("#algorithmNote");
+let algorithmNote = document.querySelector("#algorithmNote");
 const roleSelect = document.querySelector("#roleSelect");
+const errorCount = document.querySelector("#errorCount");
+const sampleStrip = document.querySelector("#sampleStrip");
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -82,6 +85,31 @@ function renderTasks() {
       `,
     )
     .join("");
+}
+
+function renderSamples() {
+  sampleStrip.innerHTML =
+    samples
+      .map(
+        (sample, index) => `
+          <div class="source-card ${index === activeSample ? "active" : ""}">
+            <button class="source-main" type="button" data-sample="${index}">
+              <span>样例 ${index + 1}</span>
+              <strong>${sample.name}</strong>
+            </button>
+            <button class="edit-sample" type="button" title="修改样例名称" data-edit-sample="${index}">✎</button>
+            <button class="delete-sample" type="button" title="删除样例" data-delete-sample="${index}">×</button>
+          </div>
+        `,
+      )
+      .join("") +
+    `
+      <div class="algorithm-note" id="algorithmNote">
+        <span>多源融合</span>
+        <strong>暗光增强 / 天气修正 / 细节锐化</strong>
+      </div>
+    `;
+  algorithmNote = document.querySelector("#algorithmNote");
 }
 
 function readStoredLogs() {
@@ -118,6 +146,28 @@ function addLog(message) {
   writeStoredLogs([item, ...readStoredLogs()]);
 }
 
+function syncErrorCount() {
+  errorCount.textContent = activeErrors.size;
+}
+
+function raiseError(key, message) {
+  const isNewError = !activeErrors.has(key);
+  activeErrors.set(key, message);
+  syncErrorCount();
+  if (isNewError) addLog(`异常：${message}`);
+  showToast(message);
+}
+
+function clearError(key) {
+  if (!activeErrors.has(key)) return;
+  activeErrors.delete(key);
+  syncErrorCount();
+}
+
+function clearErrors(...keys) {
+  keys.forEach(clearError);
+}
+
 function restoreLogs() {
   logs.innerHTML = "";
   readStoredLogs()
@@ -152,6 +202,12 @@ function drawImageToCanvas(canvas, image) {
   ctx.drawImage(image, x, y, width, height);
   lastSourceData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   updateSourceMetric(lastSourceData);
+}
+
+function clearCanvas(canvas) {
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#050606";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
 function setRunReady(ready) {
@@ -377,8 +433,7 @@ function runEnhancement() {
   }
 
   if (!lastSourceData) {
-    addLog("未检测到可处理影像");
-    showToast("影像还没载入完成，正在重新载入默认样例");
+    raiseError("noImage", "未检测到可处理影像，正在重新载入默认样例");
     setActiveSample(activeSample);
     return;
   }
@@ -390,6 +445,7 @@ function runEnhancement() {
   const cost = Math.max(1, Math.round(performance.now() - start));
   lastResultData = result.imageData;
   lastRunReport = buildReport(result, params, cost);
+  clearErrors("noImage", "imageLoad", "needResult");
 
   tasks[activeTask].state = "已完成";
   tasks[activeTask].progress = 100;
@@ -431,56 +487,104 @@ function setActiveTask(index) {
 }
 
 function setActiveSample(index) {
+  if (!samples[index]) {
+    clearSampleView();
+    return;
+  }
+
   activeSample = index;
   const sample = samples[index];
   currentSource = sample;
   const image = new Image();
   setRunReady(false);
   lastSourceData = null;
+  lastResultData = null;
+  lastRunReport = null;
+  clearCanvas(sourceCanvas);
+  clearCanvas(resultCanvas);
+  sourceQuality.textContent = "未载入";
+  resultQuality.textContent = "未生成";
   image.onload = () => {
     currentImage = image;
     drawImageToCanvas(sourceCanvas, image);
     drawImageToCanvas(resultCanvas, image);
     setRunReady(true);
+    clearErrors("noImage", "imageLoad");
     updateMeta("待增强");
     addLog(`载入测试图：${sample.name}`);
     if (can("operate")) runEnhancement();
   };
   image.onerror = () => {
+    currentImage = null;
     setRunReady(false);
-    addLog(`测试图载入失败：${sample.path}`);
-    showToast("测试图载入失败，请使用本地影像接入");
+    raiseError("imageLoad", `测试图载入失败：${sample.path}`);
   };
-  image.src = sample.path;
+  image.src = sample.dataUrl || `${sample.path}?t=${Date.now()}`;
+  renderSamples();
+}
 
-  document.querySelectorAll("[data-sample]").forEach((button) => {
-    button.classList.toggle("active", Number(button.dataset.sample) === index);
-  });
+function clearSampleView() {
+  activeSample = -1;
+  currentImage = null;
+  currentSource = null;
+  lastSourceData = null;
+  lastResultData = null;
+  lastRunReport = null;
+  setRunReady(false);
+  clearCanvas(sourceCanvas);
+  clearCanvas(resultCanvas);
+  sourceQuality.textContent = "未载入";
+  resultQuality.textContent = "未生成";
+  activeTaskMeta.textContent = `${activeMode} · 无样例`;
+  renderSamples();
+}
+
+function deleteSample(index) {
+  if (!samples[index]) return;
+  const [removed] = samples.splice(index, 1);
+  addLog(`删除样例：${removed.name}`);
+
+  if (samples.length === 0) {
+    clearSampleView();
+    raiseError("imageLoad", "没有可用样例，请通过加号接入本地影像");
+    return;
+  }
+
+  const nextIndex = index <= activeSample ? Math.max(0, activeSample - 1) : activeSample;
+  setActiveSample(Math.min(nextIndex, samples.length - 1));
+}
+
+function renameSample(index) {
+  const sample = samples[index];
+  if (!sample) return;
+
+  const nextName = prompt("请输入新的样例名称", sample.name);
+  if (!nextName) return;
+
+  const trimmedName = nextName.trim();
+  if (!trimmedName || trimmedName === sample.name) return;
+
+  const oldName = sample.name;
+  sample.name = trimmedName;
+  renderSamples();
+  if (index === activeSample) {
+    currentSource = sample;
+    updateMeta(imageReady ? "已完成" : "待增强");
+  }
+  addLog(`修改样例名称：${oldName} -> ${trimmedName}`);
 }
 
 function loadLocalFile(file) {
   const reader = new FileReader();
   reader.onload = () => {
-    const image = new Image();
-    setRunReady(false);
-    lastSourceData = null;
-    image.onload = () => {
-      currentImage = image;
-      currentSource = null;
-      drawImageToCanvas(sourceCanvas, image);
-      drawImageToCanvas(resultCanvas, image);
-      setRunReady(true);
-      activeTaskTitle.textContent = file.name;
-      activeTaskMeta.textContent = `${activeMode} · 本地影像 · 待增强`;
-      addLog(`接入本地影像：${file.name}`);
-      runEnhancement();
+    const localSample = {
+      name: file.name,
+      path: "",
+      source: "本地影像",
+      dataUrl: reader.result,
     };
-    image.onerror = () => {
-      setRunReady(false);
-      addLog(`本地影像读取失败：${file.name}`);
-      showToast("本地影像读取失败，请换一张图片");
-    };
-    image.src = reader.result;
+    samples.push(localSample);
+    setActiveSample(samples.length - 1);
   };
   reader.readAsDataURL(file);
 }
@@ -526,7 +630,7 @@ function saveResult() {
     return;
   }
   if (!lastResultData || !lastRunReport) {
-    showToast("请先运行增强");
+    raiseError("needResult", "请先运行增强，再保存结果");
     return;
   }
 
@@ -547,7 +651,7 @@ function exportResult() {
     return;
   }
   if (!lastResultData || !lastRunReport) {
-    showToast("请先运行增强");
+    raiseError("needResult", "请先运行增强，再导出结果");
     return;
   }
 
@@ -571,12 +675,12 @@ function can(action) {
 }
 
 function deny(message) {
-  addLog(`权限拦截：${message}`);
-  showToast(message);
+  raiseError("permission", `权限拦截：${message}`);
 }
 
 function applyRole(role) {
   currentRole = role;
+  clearError("permission");
   document.querySelectorAll("[data-role]").forEach((element) => {
     const action = element.dataset.role;
     const allowed = can(action);
@@ -599,11 +703,21 @@ function showToast(text) {
 }
 
 document.addEventListener("click", (event) => {
+  const deleteSampleButton = event.target.closest("[data-delete-sample]");
+  const editSampleButton = event.target.closest("[data-edit-sample]");
   const taskButton = event.target.closest("[data-task]");
   const modeButton = event.target.closest("[data-mode]");
   const sampleButton = event.target.closest("[data-sample]");
   const actionButton = event.target.closest("[data-action]");
 
+  if (deleteSampleButton) {
+    deleteSample(Number(deleteSampleButton.dataset.deleteSample));
+    return;
+  }
+  if (editSampleButton) {
+    renameSample(Number(editSampleButton.dataset.editSample));
+    return;
+  }
   if (taskButton) setActiveTask(Number(taskButton.dataset.task));
   if (modeButton) applyPreset(modeButton.dataset.mode);
   if (sampleButton) setActiveSample(Number(sampleButton.dataset.sample));

@@ -341,9 +341,10 @@ canvas {
 }
 
 .source-card {
+  position: relative;
   text-align: left;
   min-height: 72px;
-  padding: 12px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #202426;
@@ -357,6 +358,69 @@ canvas {
 .source-card span,
 .source-card strong {
   display: block;
+}
+
+.source-main {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 42px 12px 12px;
+  border: 0 !important;
+  outline: 0;
+  border-radius: 8px;
+  background-color: transparent !important;
+  background-image: none !important;
+  color: inherit !important;
+  text-align: left;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.source-main:hover {
+  background: rgba(70, 194, 166, 0.08) !important;
+}
+
+.edit-sample,
+.delete-sample {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  top: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line) !important;
+  outline: 0;
+  border-radius: 6px;
+  color: var(--muted) !important;
+  background-color: rgba(17, 19, 20, 0.9) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.edit-sample {
+  right: 38px;
+}
+
+.delete-sample {
+  right: 8px;
+}
+
+.edit-sample:hover {
+  border-color: var(--accent) !important;
+  color: #fff !important;
+  background-color: rgba(70, 194, 166, 0.18) !important;
+}
+
+.delete-sample:hover {
+  border-color: var(--danger) !important;
+  color: #fff !important;
+  background-color: rgba(255, 107, 95, 0.2) !important;
 }
 
 .source-card span {
